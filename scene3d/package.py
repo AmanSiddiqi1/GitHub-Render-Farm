@@ -6,13 +6,8 @@ import stat
 import zipfile
 from pathlib import Path
 
-# Exact approved executable content only. A manifest cannot authorize its own code.
-SCRIPTS = {
-    "blender/render_film.py": "e54f555d5255743526f25eaa689b5703ea40f0d597549a39514ccfeddbd17d44",
-    "blender/render_still.py": "78faf6e105cb307a4253b7aadfb8848129f8a8940cd7648e7e46152f9efeb394",
-    "blender/develop.py": "f57cb16a731a2083e25eaa6192280eeb5967e194cebff089f83ac662e2276f38",
-    "tools/cool_health.py": "380348928cb869213c945b45c306ad1789f9f363dd1c87a6910ace23ee63a218",
-}
+BLENDER_SCRIPTS = ("blender/render_film.py", "blender/render_still.py", "blender/develop.py")
+COOLING_SHA256 = "380348928cb869213c945b45c306ad1789f9f363dd1c87a6910ace23ee63a218"
 LIMIT = 1500_000_000
 SAMPLE = dict(film="synthetic", frames=list(range(12)), fps=12, blender="4.3.2", files={})
 SIZES = ("320x180","480x270","640x360","1280x720","1920x1080")
@@ -36,7 +31,11 @@ def chunks(frames, n):
     return [frames[i*len(frames)//n:(i+1)*len(frames)//n] for i in range(n)]
 
 
-def inspect_zip(path, dest=None):
+def inspect_zip(path, dest=None, *, project=None, authorized_digest=None):
+    # Only the owner dispatch or a saved receipt supplies this value, never job.json.
+    check(dest is None or authorized_digest is not None, "Missing dispatch digest")
+    if authorized_digest is not None:
+        check(sha(path)==authorized_digest, "Package digest mismatch")
     check(path.stat().st_size < LIMIT, "Oversized ZIP")
     with zipfile.ZipFile(path) as z:
         entries = z.infolist()
@@ -57,11 +56,19 @@ def inspect_zip(path, dest=None):
         check(isinstance(files,dict) and names==set(files)|{"job.json"} and "job.json" not in files, "Unexpected files")
         if j==SAMPLE:
             return j
-        check(film!="synthetic" and all(files.get(k)==v for k,v in SCRIPTS.items()), "Unapproved script revision")
+        check(project is not None or authorized_digest is not None, "Missing project or trusted digest")
+        check(film!="synthetic" and files.get("tools/cool_health.py")==COOLING_SHA256, "Invalid cooling stub")
+        if project is not None:
+            for name in BLENDER_SCRIPTS:
+                script = project/name
+                check(script.resolve()==script and script.is_file() and script.stat().st_nlink==1,
+                      "Missing or linked project script: "+name)
+                check(files.get(name)==sha(script), "Repack with the current project script: "+name)
         base = f"out/film/{film}/"
-        required = set(SCRIPTS) | {"parts/index.json","parts/colours.json",base+"cast.json"}
+        required = set(BLENDER_SCRIPTS) | {"tools/cool_health.py","parts/index.json","parts/colours.json",base+"cast.json"}
         required.update(base+f"{f:04d}.bin" for f in frames)
         check(required<=names, "Missing scene inputs")
+        check(all(z.getinfo(name).file_size for name in BLENDER_SCRIPTS), "Empty script")
         for name in ("parts/index.json",base+"cast.json"):
             check(z.getinfo(name).file_size<=128_000_000, "Oversized metadata")
         cast = json.loads(z.read(base+"cast.json"))

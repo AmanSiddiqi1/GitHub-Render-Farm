@@ -55,9 +55,9 @@ def prepare(args):
             z.writestr("job.json",json.dumps(SAMPLE))
     else:
         check(args.zip.is_file(),"Missing package")
-        inspect_zip(args.zip)
+        inspect_zip(args.zip, project=ROOT)
         shutil.copyfile(args.zip,source)
-    j=inspect_zip(source)
+    j=inspect_zip(source, project=ROOT)
     size=args.size or ("320x180" if j==SAMPLE else "1920x1080")
     check(j!=SAMPLE or size=="320x180","Synthetic size must be 320x180")
     check(1<=args.batch<=120,"Choose 1 to 120 frames per batch")
@@ -200,8 +200,10 @@ def main():
     source=folder/"inputs.zip"
     check(folder.resolve()==folder and path.resolve()==path and source.resolve()==source,"Linked job")
     r=read(path)
-    check(r["job"]==token and r["digest"]==sha(source) and r["size"] in SIZES,"Package changed")
-    j=inspect_zip(source)
+    check(r["job"]==token and r["size"] in SIZES,"Package changed")
+    check(isinstance(r["digest"],str),"Missing receipt digest")
+    j=inspect_zip(source, authorized_digest=r["digest"],
+                  project=ROOT if args.cmd=="submit" else None)
     chunks(j["frames"],r["parts"])
     guard()
     if args.cmd=="submit":

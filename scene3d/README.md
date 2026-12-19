@@ -20,7 +20,13 @@ From the connected project, run its own packer first. The following checks a pre
 
     python3 "$FARM/scene3d/client.py" prepare --zip path/to/shot.zip --size 1920x1080 --batch 30
 
-The package must have a job.json with film, fps, sorted unique frame numbers in frames, blender set to 4.3.2 and SHA-256 hashes in files. Include the approved Blender scripts, the cooling stub, parts/index.json and colours.json, indexed part binaries, out/film/SHOT/cast.json, one NNNN.bin per requested frame and any required sky. See package.py for exact path, script digest and size checks. Script changes require a new review and updated pins. A manifest alone cannot authorize arbitrary Python. The cooling stub is for remote use only.
+The package must have a job.json with film, fps, sorted unique frame numbers in frames, blender set to 4.3.2 and SHA-256 hashes in files. Include the three project Blender scripts, the cooling stub, parts/index.json and colours.json, indexed part binaries, out/film/SHOT/cast.json, one NNNN.bin per requested frame and any required sky. Keep the remote cooling stub unchanged. Never replace the Mac cooling code with it.
+
+### Editing Blender scripts
+
+Edit `blender/render_film.py`, `blender/render_still.py` and `blender/develop.py` in the trusted project. No Codex approval, commit or Farm update is needed for edits to those files. Repack and run the Farm client from the project root. Both prepare and submit compare the packaged scripts byte for byte with regular, unlinked project files. If they change before submission, repack and prepare a new job. Additional executable paths remain blocked.
+
+The owner dispatch supplies the ZIP checksum separately from the upload. The runner checks it before extraction. Fetch uses the saved receipt so later project edits do not block recovery. These checks establish file identity only. Use trusted code and never dispatch a checksum supplied by an untrusted package. Public upload rules still apply.
 
 Each runner gets the same ZIP and renders only its own frame numbers with --only. The runner uses CPU rendering and four threads. Blender installation verifies the upstream SHA-256. There is a 50-minute Blender timeout inside a 60-minute job. Choose a batch size leaving setup and upload headroom. The maximum is 120 frames per batch, 64 batches and up to 20 simultaneous workers per dispatch. Actual concurrency depends on the number of batches and available account capacity. For example, 120 frames with --batch 6 creates 20 jobs. Other workflows share the same account limit. Each worker downloads the full package. Input ZIP and extracted files must each be under 1.5 GB. Split heavy shots before packing.
 

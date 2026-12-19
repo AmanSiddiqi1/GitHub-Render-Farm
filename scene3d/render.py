@@ -5,12 +5,11 @@ from package import SIZES, SAMPLE, check, chunks, inspect_zip, png, sha
 
 def render(source, digest, size, parts, part, output):
     check(size in SIZES and 0<=part<parts<=64, "Invalid range or size")
-    check(sha(source)==digest, "Package digest mismatch")
     output = output.resolve()
     output.mkdir()
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder).resolve()
-        job = inspect_zip(source, base)
+        job = inspect_zip(source, base, authorized_digest=digest)
         frames = chunks(job["frames"],parts)[part]
         check(len(frames)<=120, "Use smaller batches")
         args=["blender","--factory-startup","-b","-t","4","--disable-autoexec","--python-exit-code","1","--python"]
