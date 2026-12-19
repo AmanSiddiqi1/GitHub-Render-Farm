@@ -1,14 +1,14 @@
 # GitHub Render Farm
 
-Shared private on-demand rendering for trusted projects. Read [client setup](CLIENT_SETUP.md) to connect a repository. The default GitHub Actions input, smoke, creates one second of synthetic video and audio. Only the owner on main can dispatch. No push trigger, public export, paid API, cross-repository token or automatic publication is required.
+This public repository hosts shared rendering code. Its manual self-test uses synthetic media and publishes no downloads. Never attach private material to public releases, issues or workflow runs.
 
-## Operation
+## Private project jobs
 
-1. Prepare an explicit selection from a project. The client verifies configured audio hashes for the two Arabic recipes. Review the local job.json, filenames and package before upload.
-2. Submit only on request. The CLI checks ownership and privacy, uploads inputs.zip as a private prerelease asset and requests one workflow run. The runner receives a read-only repository token for the download step. It verifies the package and member hashes before rendering. Use trusted inputs only. Keep credentials out of packages and self-contained players.
-3. Fetch after success. The client checks job identity, run ID, result names and checksums. A successful render is a draft. Check the image, audio, language, layout and timing before any promotion.
+Follow [client setup](CLIENT_SETUP.md). A private project calls the reusable workflow at a pinned commit. The workflow checks out a fixed public worker revision and downloads only the selected package from the private caller with a read-only token. Inputs, logs and outputs stay in the caller. Its billing and permissions apply. No repository secrets are inherited. Only the owner on main may dispatch. Ordinary pushes never render.
 
-A run can consume Actions minutes and artifact storage. Each job is limited to 60 minutes of runner time, 600 seconds of requested video and under 1.5 GB of inputs. Split longer jobs. A very complex canvas may time out sooner. Download results within seven days. After a successful run, fetch verifies the installed draft and removes only the matching private inputs.zip asset. Release metadata and the tag remain. Failed or unfetched jobs retain their inputs. Keep the local package, receipt and draft until removal is confirmed. To retry cleanup after checking an error, run `python3 render_farm.py cleanup JOB` with the job ID. Do not treat artifact storage as a backup.
+Fetch within seven days. Once the installed draft passes checksum and identity checks, the client deletes its input release asset and result artifact. The private run history, release entry and tag remain. Failed or unfetched jobs retain inputs. Keep receipts until cleanup is confirmed. A render is a draft until approved.
+
+The job limits are 60 runner minutes, 600 seconds of video and under 1.5 GB of uncompressed input. Use trusted inputs only. Keep credentials out of packages. Use GitHub-hosted jobs for development and testing of the associated software in accordance with [GitHub Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features).
 
 ## Local tests
 

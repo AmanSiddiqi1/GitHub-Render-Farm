@@ -1,6 +1,8 @@
 # Connect a project
 
-Install Project-Standards with --cloud. With both checkouts present, run `python3 ../GitHub-Render-Farm/connect.py .` from the project root. Keep the generated client and this guide in Git. The farm checkout is only needed for local tests and client updates.
+Use Project-Standards with --cloud --origin AmanSiddiqi1/REPO. The project must have its own private GitHub origin on main. From its root run `python3 ../GitHub-Render-Farm/connect.py .` using a reviewed, clean Farm checkout. Review and commit render_farm.py, CLOUD_RENDERING.md and .github/workflows/render-farm.yml to the private project. Push before dispatch. Keep the reusable workflow pinned to a reviewed commit. When updating, compare existing files before changing pins.
+
+The public Farm supplies code only. Run project jobs from the private project. The dispatch uses its private release, runner, logs and seven-day result artifact. No public fallback. Private Actions compute and storage can incur charges. Use Actions for the associated software project's development and testing. Only submit trusted, self-contained inputs with permission. Do not change project visibility during or after a job while private data remains.
 
 ## Prepare locally
 
@@ -21,10 +23,10 @@ Preparation prints the selected inputs, a job ID and a local job.json path. Repl
 
     python3 render_farm.py local JOB
 
-For an explicit cloud request, use gh with owner access to the private AmanSiddiqi1/GitHub-Render-Farm. Check the selected files and rights first. Private Actions minutes and storage may incur costs. Never use public sync as a fallback.
+For an explicit cloud request, use gh with owner access to the private project. Check the selected files and rights first. Private Actions minutes and storage may incur costs. Never use public sync as a fallback.
 
     python3 render_farm.py submit JOB
     python3 render_farm.py status JOB
     python3 render_farm.py fetch JOB
 
-The client matches the ID among the last 100 dispatches. Do not resubmit after an interrupted upload. Inspect the private release and Actions run first. After a successful run, fetch verifies the installed draft and removes only the matching private inputs.zip asset. Release metadata and the tag remain. Failed or unfetched jobs retain their inputs. Keep the local package, receipt and draft until removal is confirmed. To retry cleanup after checking an error, run `python3 render_farm.py cleanup JOB` with the job ID. Fetch results within seven days. Verify and manually back up selected drafts. Keep mixed results together in untracked/Save/Media/Render Jobs/STORY/JOB-RUN. Only explicitly approved complete films belong in Finished Films. An ordinary push never triggers a render.
+The client matches the ID among the last 100 dispatches. Do not resubmit after an interrupted upload. Inspect the private release and Actions run first. After a successful run, fetch verifies the installed draft and removes both the matching private inputs.zip asset and the corresponding Actions result artifact. Private release metadata, tags and run logs remain. Other people with project read access may see job files. The local processing package stays until you discard it. Failed or unfetched jobs retain their inputs. Keep the local package, receipt and draft until removal is confirmed. To retry cleanup after checking an error, run `python3 render_farm.py cleanup JOB` with the job ID. Fetch results within seven days. Verify and manually back up selected drafts. Keep mixed results together in untracked/Save/Media/Render Jobs/STORY/JOB-RUN. Only explicitly approved complete films belong in Finished Films. An ordinary push never triggers a render.

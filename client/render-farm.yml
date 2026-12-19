@@ -1,0 +1,20 @@
+name: Private project render
+run-name: Render ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  render:
+    if: github.event.repository.private && github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    uses: AmanSiddiqi1/GitHub-Render-Farm/.github/workflows/project.yml@FARM_REVISION
+    with:
+      job: ${{ inputs.job }}
+      digest: ${{ inputs.digest }}

@@ -2,8 +2,9 @@
 import argparse,datetime,hashlib,json,os,re,secrets,shutil,subprocess as sp,sys,tempfile,zipfile
 from pathlib import Path as P
 root=P.cwd().resolve()
-repo='AmanSiddiqi1/GitHub-Render-Farm'
+farm_repo='AmanSiddiqi1/GitHub-Render-Farm'
 config=json.loads((root/'PROJECT_SETTINGS.json').read_text())
+repo=config.get('origin','')
 farm=root.parent/'GitHub-Render-Farm'
 tmp=root/"untracked/Don't Backup/Processing/Farm"
 jobs=root/'untracked/Save/Media/Render Jobs'
@@ -20,7 +21,10 @@ def read(p):return json.loads(p.read_text())
 def save(p,v):p.write_text(json.dumps(v,indent=2,ensure_ascii=False)+'\n')
 def private():
     c=config['cloud_rendering']
-    need(c['enabled'] and c['repository']==repo and c['mode']=='on_request','Cloud disabled or wrong farm')
+    need(c['enabled'] and c['repository']==farm_repo and c['mode']=='on_request','Cloud disabled or wrong farm')
+    need(re.fullmatch(r'AmanSiddiqi1/[A-Za-z0-9_.-]+',repo) and repo.lower()!=farm_repo.lower(),'Set origin to the private project in PROJECT_SETTINGS.json')
+    origin=call('git','remote','get-url','origin')
+    need(origin in {prefix+repo+suffix for prefix in ('https://github.com/','git@github.com:') for suffix in ('','.git')},'Project remote mismatch')
     r=json.loads(gh('api','repos/'+repo))
     need(r['private'] and r['full_name']==repo and gh('api','user','--jq','.login')==r['owner']['login'],'Expected private owner account')
 def prepare(a):
@@ -130,7 +134,23 @@ def cleanup(d,j,r,run):
         need(after['id']==data['id'] and not any(x['name']=='inputs.zip' for x in after['assets']),'Deletion unconfirmed')
     r['input_removed']=True
     save(d/'receipt.json',r)
-    print('Confirmed private inputs.zip absent for',token)
+
+    # The input release and the Actions download have independent lifetimes.
+    endpoint=f'repos/{repo}/actions/runs/{run}/artifacts'
+    def results():
+        page=json.loads(gh('api',endpoint))
+        need(len(page['artifacts'])==page['total_count'],'Incomplete artifact list')
+        return [a for a in page['artifacts'] if a['name']=='results-'+token]
+    items=results()
+    if items:
+        need(len(items)==1,'Ambiguous result artifacts')
+        result_id=items[0]['id']
+        need(type(result_id) is int and result_id>0,'Invalid result artifact')
+        gh('api','--method','DELETE',f'repos/{repo}/actions/artifacts/{result_id}')
+        need(not results(),'Result removal unconfirmed')
+    r['result_removed']=True
+    save(d/'receipt.json',r)
+    print('Confirmed private upload and result absent for',token)
 
 def main():
     need(tmp.resolve()==tmp and jobs.resolve()==jobs and config['job_output']==str(jobs.relative_to(root)),'Unexpected job paths')
@@ -169,13 +189,16 @@ def main():
     private()
     if a.cmd=='submit':
         need('upload' not in r,'Already submitted or interrupted. Inspect status and the private input release before retrying.')
+        workflow='.github/workflows/render-farm.yml'
+        remote=gh('api','repos/'+repo+'/contents/'+workflow+'?ref=main','-H','Accept: application/vnd.github.raw+json')
+        need(remote==(root/workflow).read_text().strip() and re.search(r'uses: AmanSiddiqi1/GitHub-Render-Farm/\.github/workflows/project\.yml@[0-9a-f]{40}\s',remote),'Push the reviewed private workflow before submitting')
         r['upload']='started';save(d/'receipt.json',r)
         r['upload']=gh('release','create',a.job,str(d/'inputs.zip'),'-R',repo,'--target','main','--prerelease','--title',a.job,'--notes','Private render inputs. The client removes inputs.zip after a verified fetch.')
         save(d/'receipt.json',r)
-        print(gh('workflow','run','render.yml','-R',repo,'--ref','main','-f','job='+a.job,'-f','digest='+r['sha256']))
+        print(gh('workflow','run','render-farm.yml','-R',repo,'--ref','main','-f','job='+a.job,'-f','digest='+r['sha256']))
         print('Submitted',a.job,'Keep the local receipt until fetch completes.')
         return
-    runs=json.loads(gh('run','list','-R',repo,'--workflow','render.yml','--event','workflow_dispatch','--limit','100','--json','databaseId,displayTitle,status,conclusion,url'))
+    runs=json.loads(gh('run','list','-R',repo,'--workflow','render-farm.yml','--event','workflow_dispatch','--limit','100','--json','databaseId,displayTitle,status,conclusion,url'))
     found=[x for x in runs if x['displayTitle']=='Render '+a.job]
     need(len(found)==1,'Expected one matching run in the latest 100 runs')
     task=found[0];print(task)

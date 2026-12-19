@@ -3,13 +3,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 client=Path(__file__).resolve().with_name('render_farm.py')
-repo='AmanSiddiqi1/GitHub-Render-Farm'
+farm='AmanSiddiqi1/GitHub-Render-Farm'
+repo='AmanSiddiqi1/demo'
 token='render-'+'a'*24
 def test(case):
     spec=importlib.util.spec_from_file_location('client',client)
     f=importlib.util.module_from_spec(spec)
-    Path('PROJECT_SETTINGS.json').write_text(json.dumps(dict(project='demo',job_output='untracked/Save/Media/Render Jobs',cloud_rendering=dict(enabled=True,mode='on_request',repository=repo))))
+    Path('PROJECT_SETTINGS.json').write_text(json.dumps(dict(project='demo',origin=repo,job_output='untracked/Save/Media/Render Jobs',cloud_rendering=dict(enabled=True,mode='on_request',repository=farm))))
     spec.loader.exec_module(f)
+    f.call=lambda *args:'https://github.com/'+repo+'.git'
     d=f.tmp/token
     d.mkdir(parents=True)
     j=dict(id=token,story='Demo',project='demo',outputs=['video'])
@@ -22,10 +24,12 @@ def test(case):
     asset=dict(id=23,name='inputs.zip',state='uploaded',digest='sha256:'+f.sha(z),size=z.stat().st_size)
     if case=='digest':asset['digest']='wrong'
     assets=[other,asset]
+    result=dict(id=42,name='results-'+token)
+    artifacts=[other,result]
     deletions=[]
     def fake(*a):
         if a[0:2]==('api','user'):return 'AmanSiddiqi1'
-        if a==('api','repos/'+repo):return json.dumps(dict(private=True,full_name=repo,owner=dict(login='AmanSiddiqi1')))
+        if a==('api','repos/'+repo):return json.dumps(dict(private=case!='public',full_name=repo,owner=dict(login='AmanSiddiqi1')))
         if a[:2]==('run','list'):return json.dumps([dict(displayTitle='Render '+token,databaseId=1,conclusion='failure' if case=='failed' else 'success')])
         if a[:2]==('run','download'):
             out=Path(a[-1])
@@ -40,6 +44,13 @@ def test(case):
             return ''
         if a==('api',f'repos/{repo}/releases/tags/{token}'):
             return json.dumps(dict(id=4,name=token,tag_name=token,html_url=url,author=dict(login='AmanSiddiqi1'),prerelease=True,draft=False,assets=assets))
+        if a==('api',f'repos/{repo}/actions/runs/1/artifacts'):
+            return json.dumps(dict(total_count=len(artifacts),artifacts=artifacts))
+        if a==('api','--method','DELETE',f'repos/{repo}/actions/artifacts/42'):
+            assert deletions==[23]
+            artifacts.remove(result)
+            deletions.append(42)
+            return
         assert a==('api','--method','DELETE',f'repos/{repo}/releases/assets/23'),a
         assert (f.jobs/'Demo'/(token+'-1')/'Video/draft.mp4').is_file()
         deletions.append(23)
@@ -52,10 +63,12 @@ def test(case):
             return
         assert case=='ok'
         f.main()
-        assert deletions==[23] and assets==[other] and f.read(d/'receipt.json')['input_removed']
+        assert deletions==[23,42] and assets==artifacts==[other]
+        receipt=f.read(d/'receipt.json')
+        assert receipt['input_removed'] and receipt['result_removed']
 
 if __name__=='__main__':
-    for case in ['failed','missing','wrong','corrupt','digest','ok']:
+    for case in ['public','failed','missing','wrong','corrupt','digest','ok']:
         with tempfile.TemporaryDirectory() as t:
             start=Path.cwd()
             try:
