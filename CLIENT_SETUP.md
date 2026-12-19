@@ -1,8 +1,10 @@
 # Connect a project
 
-Use Project-Standards with --cloud --origin AmanSiddiqi1/REPO. The project must have its own private GitHub origin on main. From its root run `python3 ../GitHub-Render-Farm/connect.py .` using a reviewed, clean Farm checkout. Review and commit render_farm.py, CLOUD_RENDERING.md and .github/workflows/render-farm.yml to the private project. Push before dispatch. Keep the reusable workflow pinned to a reviewed commit. When updating, compare existing files before changing pins.
+Use Project-Standards with --cloud --origin AmanSiddiqi1/REPO. Keep the project repository private. Run `python3 ../GitHub-Render-Farm/connect.py .` from the project root, review and commit render_farm.py and CLOUD_RENDERING.md. No caller workflow is required. Ordinary pushes never render.
 
-The public Farm supplies code only. Run project jobs from the private project. The dispatch uses its private release, runner, logs and seven-day result artifact. No public fallback. Private Actions compute and storage can incur charges. Use Actions for the associated software project's development and testing. Only submit trusted, self-contained inputs with permission. Do not change project visibility during or after a job while private data remains.
+## Public visibility
+
+The client dispatches directly to AmanSiddiqi1/GitHub-Render-Farm. Anyone may copy the selected inputs (including any HTML, scripts and narration), job metadata (project name, story ID and revision), drafts and logs. Deletion cannot revoke copies. Only use trusted material approved for public sharing. Never upload credentials, personal data or a whole project. Keep confidential work local. Use hosted Actions for development and testing associated with the Farm software under GitHub's terms.
 
 ## Prepare locally
 
@@ -23,10 +25,14 @@ Preparation prints the selected inputs, a job ID and a local job.json path. Repl
 
     python3 render_farm.py local JOB
 
-For an explicit cloud request, use gh with owner access to the private project. Check the selected files and rights first. Private Actions minutes and storage may incur costs. Never use public sync as a fallback.
+For an explicit public Farm request, inspect the prepared ZIP and use gh signed in as the Farm owner. Keep the Mac online while the command runs.
 
-    python3 render_farm.py submit JOB
+    python3 render_farm.py submit JOB --public
+
+This uploads inputs.zip as a public prerelease asset, dispatches the Farm, waits, downloads and verifies the draft, then removes the matching upload and result artifact. Confirm both removals. Tags, release metadata, run history and logs remain public. If interrupted, inspect the run and release before retrying. Never submit twice.
+
     python3 render_farm.py status JOB
     python3 render_farm.py fetch JOB
+    python3 render_farm.py cleanup JOB
 
-The client matches the ID among the last 100 dispatches. Do not resubmit after an interrupted upload. Inspect the private release and Actions run first. After a successful run, fetch verifies the installed draft and removes both the matching private inputs.zip asset and the corresponding Actions result artifact. Private release metadata, tags and run logs remain. Other people with project read access may see job files. The local processing package stays until you discard it. Failed or unfetched jobs retain their inputs. Keep the local package, receipt and draft until removal is confirmed. To retry cleanup after checking an error, run `python3 render_farm.py cleanup JOB` with the job ID. Fetch results within seven days. Verify and manually back up selected drafts. Keep mixed results together in untracked/Save/Media/Render Jobs/STORY/JOB-RUN. Only explicitly approved complete films belong in Finished Films. An ordinary push never triggers a render.
+Fetch resumes a successful job. Cleanup retries removal after checking the installed draft. The client looks among the last 100 Farm dispatches. Unfetched results expire after one day. Failed or interrupted uploads can stay public indefinitely. Remove abandoned assets from the matching Farm release. Preserve the local package, receipt and draft until cleanup succeeds. Keep mixed results under untracked/Save/Media/Render Jobs/STORY/JOB-RUN. Only owner-approved complete films belong in Finished Films.

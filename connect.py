@@ -1,4 +1,4 @@
-"""Install the reviewed client and a pinned private caller workflow."""
+"""Install the reviewed client for direct public Farm jobs."""
 from pathlib import Path
 import sys,json,subprocess,hashlib,re
 farm=Path(__file__).resolve().parent
@@ -12,13 +12,11 @@ def git(*args):
     return subprocess.check_output(['git',*args],cwd=farm,text=True).strip()
 if git('status','--porcelain','--untracked-files=no'):
     raise SystemExit('Use a clean reviewed Farm checkout')
-rev=git('rev-parse','HEAD')
 if git('remote','get-url','origin') not in ['https://github.com/AmanSiddiqi1/GitHub-Render-Farm.git','git@github.com:AmanSiddiqi1/GitHub-Render-Farm.git']:
     raise SystemExit('Wrong farm checkout')
 sources={root/'render_farm.py':(farm/'client/render_farm.py').read_bytes(),
-         root/'CLOUD_RENDERING.md':(farm/'CLIENT_SETUP.md').read_bytes(),
-         root/'.github/workflows/render-farm.yml':(farm/'client/render-farm.yml').read_bytes().replace(b'FARM_REVISION',rev.encode())}
-previous={'render_farm.py':'726aef0d9e18534a7eb7cd92071f63b2f5c256c0d7e579e77f206dc9311ff214','CLOUD_RENDERING.md':'2cc0528b91981cc00087f2aea86efea4da44623d4d1fa859172777106f96a727'}
+         root/'CLOUD_RENDERING.md':(farm/'CLIENT_SETUP.md').read_bytes()}
+previous={'render_farm.py': '070ff5d2c08cc73dba0795b138abfae7fa4d7ec25824c99d717d151a61fa8191', 'CLOUD_RENDERING.md': '9168d120a7992df8cde4434cc81547ec1650c28668a7eda7b9b87cc97389dace'}
 for p,data in sources.items():
     if p.resolve()!=p:
         raise SystemExit('Linked destination '+str(p))

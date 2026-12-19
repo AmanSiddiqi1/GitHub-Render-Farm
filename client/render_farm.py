@@ -1,10 +1,10 @@
 """Prepare selected media locally. Only submit performs an upload."""
-import argparse,datetime,hashlib,json,os,re,secrets,shutil,subprocess as sp,sys,tempfile,zipfile
+import time,argparse,datetime,hashlib,json,os,re,secrets,shutil,subprocess as sp,sys,tempfile,zipfile
 from pathlib import Path as P
 root=P.cwd().resolve()
 farm_repo='AmanSiddiqi1/GitHub-Render-Farm'
 config=json.loads((root/'PROJECT_SETTINGS.json').read_text())
-repo=config.get('origin','')
+repo=farm_repo
 farm=root.parent/'GitHub-Render-Farm'
 tmp=root/"untracked/Don't Backup/Processing/Farm"
 jobs=root/'untracked/Save/Media/Render Jobs'
@@ -19,14 +19,36 @@ def sha(p):
     return h.hexdigest()
 def read(p):return json.loads(p.read_text())
 def save(p,v):p.write_text(json.dumps(v,indent=2,ensure_ascii=False)+'\n')
-def private():
+def check_farm():
     c=config['cloud_rendering']
-    need(c['enabled'] and c['repository']==farm_repo and c['mode']=='on_request','Cloud disabled or wrong farm')
-    need(re.fullmatch(r'AmanSiddiqi1/[A-Za-z0-9_.-]+',repo) and repo.lower()!=farm_repo.lower(),'Set origin to the private project in PROJECT_SETTINGS.json')
-    origin=call('git','remote','get-url','origin')
-    need(origin in {prefix+repo+suffix for prefix in ('https://github.com/','git@github.com:') for suffix in ('','.git')},'Project remote mismatch')
+    need(c['enabled'] and c['repository']==repo and c['mode']=='on_request','Cloud disabled or wrong farm')
     r=json.loads(gh('api','repos/'+repo))
-    need(r['private'] and r['full_name']==repo and gh('api','user','--jq','.login')==r['owner']['login'],'Expected private owner account')
+    need(r['id']==1503067565 and r['full_name']==repo and not r['private']
+         and not r['archived'] and gh('api','user','--jq','.login')==r['owner']['login']==repo.split('/')[0],
+         'Expected the public Farm and its owner account')
+
+def find_run(token):
+    runs=json.loads(gh('run','list','-R',repo,'--workflow','render.yml','--event','workflow_dispatch','--limit','100','--json','databaseId,displayTitle,status,conclusion,url'))
+    found=[x for x in runs if x['displayTitle']=='Render '+token]
+    need(len(found)<=1,'Ambiguous render run')
+    return found[0] if found else None
+
+def wait_for_run(token):
+    for _ in range(24):
+        task=find_run(token)
+        if task:
+            break
+        time.sleep(5)
+    else:
+        raise SystemExit('Dispatch pending. Check status and fetch later. Do not resubmit.')
+    print(task['url'],flush=True)
+    run=str(task['databaseId'])
+    while task['status']!='completed':
+        time.sleep(10)
+        task=json.loads(gh('run','view',run,'-R',repo,'--json','databaseId,displayTitle,status,conclusion,url'))
+        need(str(task['databaseId'])==run and task['displayTitle']=='Render '+token,'Unexpected run')
+    return task
+
 def prepare(a):
     need(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,90}',a.story),'Invalid story ID')
     need(0<a.seconds<=600 and 0<=a.start<=14400,'Invalid duration or start')
@@ -150,7 +172,7 @@ def cleanup(d,j,r,run):
         need(not results(),'Result removal unconfirmed')
     r['result_removed']=True
     save(d/'receipt.json',r)
-    print('Confirmed private upload and result absent for',token)
+    print('Confirmed public upload and result absent for',token)
 
 def main():
     need(tmp.resolve()==tmp and jobs.resolve()==jobs and config['job_output']==str(jobs.relative_to(root)),'Unexpected job paths')
@@ -166,7 +188,10 @@ def main():
     a.add_argument('--quality',choices=['draft','high'],default='draft')
     a.add_argument('--orientation',choices=['vertical','landscape'],default='vertical')
     a.add_argument('--outputs',choices=['video','still','audio'],nargs='+',default=['video','still'])
-    for k in ['local','submit','status','fetch','cleanup']:sub.add_parser(k).add_argument('job')
+    for k in ['local','status','fetch','cleanup']:sub.add_parser(k).add_argument('job')
+    send=sub.add_parser('submit',help='Upload publicly, wait, download, verify and clean up')
+    send.add_argument('job')
+    send.add_argument('--public',required=True,action='store_true',help='Acknowledge public inputs, outputs and logs')
     a=p.parse_args()
     if a.cmd=='prepare':return prepare(a)
     d,j,r=job(a.job)
@@ -186,27 +211,25 @@ def main():
             for args in [('unpack',a.job,r['sha256']),('render',)]:sp.run([sys.executable,str(worker),*args],cwd=loc,env=env,check=True)
             install(loc/'results',j,'local')
         return
-    private()
+    check_farm()
     if a.cmd=='submit':
-        need('upload' not in r,'Already submitted or interrupted. Inspect status and the private input release before retrying.')
-        workflow='.github/workflows/render-farm.yml'
-        remote=gh('api','repos/'+repo+'/contents/'+workflow+'?ref=main','-H','Accept: application/vnd.github.raw+json')
-        need(remote==(root/workflow).read_text().strip() and re.search(r'uses: AmanSiddiqi1/GitHub-Render-Farm/\.github/workflows/project\.yml@[0-9a-f]{40}\s',remote),'Push the reviewed private workflow before submitting')
+        need('upload' not in r,'Already submitted or interrupted. Inspect the public release and run before retrying.')
+        print('PUBLIC job. Inputs and results can be copied. Keep this process running until cleanup is confirmed.',flush=True)
+        print('If interrupted, check the public release and retry fetch for',a.job,flush=True)
         r['upload']='started';save(d/'receipt.json',r)
-        r['upload']=gh('release','create',a.job,str(d/'inputs.zip'),'-R',repo,'--target','main','--prerelease','--title',a.job,'--notes','Private render inputs. The client removes inputs.zip after a verified fetch.')
+        r['upload']=gh('release','create',a.job,str(d/'inputs.zip'),'-R',repo,'--target','main','--prerelease','--title',a.job,'--notes','Temporary public renderer inputs. The client removes inputs.zip after a verified fetch.')
         save(d/'receipt.json',r)
-        print(gh('workflow','run','render-farm.yml','-R',repo,'--ref','main','-f','job='+a.job,'-f','digest='+r['sha256']))
-        print('Submitted',a.job,'Keep the local receipt until fetch completes.')
-        return
-    runs=json.loads(gh('run','list','-R',repo,'--workflow','render-farm.yml','--event','workflow_dispatch','--limit','100','--json','databaseId,displayTitle,status,conclusion,url'))
-    found=[x for x in runs if x['displayTitle']=='Render '+a.job]
-    need(len(found)==1,'Expected one matching run in the latest 100 runs')
-    task=found[0];print(task)
-    if a.cmd in ('fetch','cleanup'):
-        need(task['conclusion']=='success','Job has not succeeded')
+        print(gh('workflow','run','render.yml','-R',repo,'--ref','main','-f','job='+a.job,'-f','digest='+r['sha256']))
+        task=wait_for_run(a.job)
+    else:
+        task=find_run(a.job)
+        need(task,'No matching dispatch in the latest 100 Farm runs')
+    print(task)
+    if a.cmd in ('submit','fetch','cleanup'):
+        need(task['conclusion']=='success','Job has not succeeded. Check the public upload and remove it if abandoned.')
         run=str(task['databaseId'])
         dest=jobs/j['story']/(a.job+'-'+run)
-        if a.cmd=='fetch' and not os.path.lexists(dest):
+        if a.cmd in ('submit','fetch') and not os.path.lexists(dest):
             with tempfile.TemporaryDirectory(dir=d) as t:
                 out=P(t)/'result'
                 gh('run','download',run,'-R',repo,'-n','results-'+a.job,'-D',str(out))

@@ -4,22 +4,22 @@ from unittest.mock import patch
 
 client=Path(__file__).resolve().with_name('render_farm.py')
 farm='AmanSiddiqi1/GitHub-Render-Farm'
-repo='AmanSiddiqi1/demo'
+repo=farm
 token='render-'+'a'*24
 def test(case):
     spec=importlib.util.spec_from_file_location('client',client)
     f=importlib.util.module_from_spec(spec)
-    Path('PROJECT_SETTINGS.json').write_text(json.dumps(dict(project='demo',origin=repo,job_output='untracked/Save/Media/Render Jobs',cloud_rendering=dict(enabled=True,mode='on_request',repository=farm))))
+    Path('PROJECT_SETTINGS.json').write_text(json.dumps(dict(project='demo',origin='AmanSiddiqi1/demo',job_output='untracked/Save/Media/Render Jobs',cloud_rendering=dict(enabled=True,mode='on_request',repository=farm))))
     spec.loader.exec_module(f)
     f.call=lambda *args:'https://github.com/'+repo+'.git'
     d=f.tmp/token
     d.mkdir(parents=True)
-    j=dict(id=token,story='Demo',project='demo',outputs=['video'])
+    j=dict(id=token,story='Demo',project='demo',outputs=['video'],files={})
     f.save(d/'job.json',j)
     z=d/'inputs.zip'
     with zipfile.ZipFile(z,'w') as archive:archive.write(d/'job.json','job.json')
     url=f'https://github.com/{repo}/releases/tag/{token}'
-    f.save(d/'receipt.json',dict(upload=url,sha256=f.sha(z)))
+    f.save(d/'receipt.json',dict(sha256=f.sha(z)) if case=='submit' else dict(upload=url,sha256=f.sha(z)))
     other=dict(name='other.zip')
     asset=dict(id=23,name='inputs.zip',state='uploaded',digest='sha256:'+f.sha(z),size=z.stat().st_size)
     if case=='digest':asset['digest']='wrong'
@@ -29,8 +29,11 @@ def test(case):
     deletions=[]
     def fake(*a):
         if a[0:2]==('api','user'):return 'AmanSiddiqi1'
-        if a==('api','repos/'+repo):return json.dumps(dict(private=case!='public',full_name=repo,owner=dict(login='AmanSiddiqi1')))
-        if a[:2]==('run','list'):return json.dumps([dict(displayTitle='Render '+token,databaseId=1,conclusion='failure' if case=='failed' else 'success')])
+        if a==('api','repos/'+repo):return json.dumps(dict(id=1503067565,archived=False,private=case=='private',full_name=repo,owner=dict(login='AmanSiddiqi1')))
+        if a[:2] in [('release','create'),('workflow','run')]:
+            assert a[a.index('-R')+1]==farm
+            return url
+        if a[:2]==('run','list'):return json.dumps([dict(displayTitle='Render '+token,databaseId=1,url=url,status='completed',conclusion='failure' if case=='failed' else 'success')])
         if a[:2]==('run','download'):
             out=Path(a[-1])
             files={}
@@ -56,19 +59,22 @@ def test(case):
         deletions.append(23)
         assets.remove(asset)
     f.gh=fake
-    with patch.object(sys,'argv',['client','cleanup' if case=='missing' else 'fetch',token]):
+    args=['client','cleanup' if case=='missing' else 'fetch',token]
+    if case=='submit':args=['client','submit',token,'--public']
+    with patch.object(sys,'argv',args):
         try:f.main()
         except SystemExit:
-            assert case!='ok' and not deletions
+            assert case not in ('ok','submit') and not deletions
             return
-        assert case=='ok'
+        assert case in ('ok','submit')
+        sys.argv=['client','cleanup',token]
         f.main()
         assert deletions==[23,42] and assets==artifacts==[other]
         receipt=f.read(d/'receipt.json')
         assert receipt['input_removed'] and receipt['result_removed']
 
 if __name__=='__main__':
-    for case in ['public','failed','missing','wrong','corrupt','digest','ok']:
+    for case in ['private','failed','missing','wrong','corrupt','digest','ok','submit']:
         with tempfile.TemporaryDirectory() as t:
             start=Path.cwd()
             try:

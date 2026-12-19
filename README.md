@@ -1,14 +1,10 @@
 # GitHub Render Farm
 
-This public repository hosts shared rendering code. Its manual self-test uses synthetic media and publishes no downloads. Never attach private material to public releases, issues or workflow runs.
+Owner-operated public renderer. [Connect a project](CLIENT_SETUP.md) to submit selected, publicly shareable inputs directly to this repository. Source repositories can stay private. No project checkout, project token or per-project workflow is needed. The owner dispatches on main with read-only workflow permissions. Normal pushes do not render.
 
-## Private project jobs
+The client waits for the job, verifies the download and deletes the matching release asset and result artifact. Public copies can be made before cleanup. Logs, release entries and tags remain. Failed and interrupted jobs may leave public inputs. Inspect releases and resume or remove abandoned uploads promptly. Unfetched artifacts expire after one day.
 
-Follow [client setup](CLIENT_SETUP.md). A private project calls the reusable workflow at a pinned commit. The workflow checks out a fixed public worker revision and downloads only the selected package from the private caller with a read-only token. Inputs, logs and outputs stay in the caller. Its billing and permissions apply. No repository secrets are inherited. Only the owner on main may dispatch. Ordinary pushes never render.
-
-Fetch within seven days. Once the installed draft passes checksum and identity checks, the client deletes its input release asset and result artifact. The private run history, release entry and tag remain. Failed or unfetched jobs retain inputs. Keep receipts until cleanup is confirmed. A render is a draft until approved.
-
-The job limits are 60 runner minutes, 600 seconds of video and under 1.5 GB of uncompressed input. Use trusted inputs only. Keep credentials out of packages. Use GitHub-hosted jobs for development and testing of the associated software in accordance with [GitHub Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features).
+The separate synthetic self-test publishes no files. Jobs are limited to 60 runner minutes, 600 seconds of video and under 1.5 GB of uncompressed input. Trust and review inputs before running them. Use hosted runners for development and testing associated with this software under [GitHub Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features).
 
 ## Local tests
 
