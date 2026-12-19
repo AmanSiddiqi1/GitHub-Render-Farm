@@ -80,18 +80,58 @@ def job(token):
     j=read(d/'job.json')
     need(j['id']==token and j['project']==config['project'] and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,90}',j['story']),'Wrong job')
     return d,j,read(d/'receipt.json')
-def install(out,j,run):
+def verify_result(out,j,run):
     m=read(out/'manifest.json')
     need(m['job']==j and m['run']==run and m['approval']=='draft','Unexpected job result')
     actual={str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file() and p!=out/'manifest.json'}
     need(actual==m['outputs'] and all(not p.is_symlink() for p in out.rglob('*')),'Output checksum failure')
     wanted={'video':'Video/draft.mp4','still':'Stills/first.png','audio':'Audio/mix.wav'}
     need(set(actual)=={'Reports/probe.json'}|{wanted[k] for k in j['outputs']},'Unexpected files')
+    need(all((out/n).stat().st_size>0 for n in actual),'Empty output')
+
+def install(out,j,run):
+    verify_result(out,j,run)
     dest=jobs/j['story']/(j['id']+'-'+run)
     need(dest.resolve()==dest and not os.path.lexists(dest),'Output exists or linked')
     dest.parent.mkdir(exist_ok=True,parents=True)
     out.rename(dest)
     print('Verified draft',dest)
+def cleanup(d,j,r,run):
+    # Recheck the final location even on retries. No workflow write token needed.
+    token=j['id']
+    dest=jobs/j['story']/(token+'-'+run)
+    need(dest.is_dir() and dest.resolve()==dest,'Missing or linked draft')
+    verify_result(dest,j,run)
+    need(r.get('upload')==f'https://github.com/{repo}/releases/tag/{token}','Unrecognized upload receipt')
+    need(sha(d/'inputs.zip')==r['sha256'],'Changed local upload package')
+    with zipfile.ZipFile(d/'inputs.zip') as z:
+        need(json.loads(z.read('job.json'))==j,'Input metadata mismatch')
+    prior=r.get('verified_run')
+    need(prior in (None,run),'Different verified run')
+    r['verified_run']=run
+    save(d/'receipt.json',r)
+    def release():
+        data=json.loads(gh('api',f'repos/{repo}/releases/tags/{token}'))
+        need(data['tag_name']==token and data['name']==token and data['prerelease']
+             and not data['draft'] and data['html_url']==r['upload']
+             and data['author']['login']==repo.split('/')[0],'Unexpected release')
+        return data
+    data=release()
+    matches=[x for x in data['assets'] if x['name']=='inputs.zip']
+    if matches:
+        need(len(matches)==1,'Ambiguous input assets')
+        asset=matches[0]
+        need(asset['state']=='uploaded' and asset['digest']=='sha256:'+r['sha256']
+             and asset['size']==(d/'inputs.zip').stat().st_size,'Remote package mismatch')
+        asset_id=asset['id']
+        need(type(asset_id) is int and asset_id>0,'Invalid asset ID')
+        gh('api','--method','DELETE',f'repos/{repo}/releases/assets/{asset_id}')
+        after=release()
+        need(after['id']==data['id'] and not any(x['name']=='inputs.zip' for x in after['assets']),'Deletion unconfirmed')
+    r['input_removed']=True
+    save(d/'receipt.json',r)
+    print('Confirmed private inputs.zip absent for',token)
+
 def main():
     need(tmp.resolve()==tmp and jobs.resolve()==jobs and config['job_output']==str(jobs.relative_to(root)),'Unexpected job paths')
     p=argparse.ArgumentParser(description=__doc__)
@@ -106,7 +146,7 @@ def main():
     a.add_argument('--quality',choices=['draft','high'],default='draft')
     a.add_argument('--orientation',choices=['vertical','landscape'],default='vertical')
     a.add_argument('--outputs',choices=['video','still','audio'],nargs='+',default=['video','still'])
-    for k in ['local','submit','status','fetch']:sub.add_parser(k).add_argument('job')
+    for k in ['local','submit','status','fetch','cleanup']:sub.add_parser(k).add_argument('job')
     a=p.parse_args()
     if a.cmd=='prepare':return prepare(a)
     d,j,r=job(a.job)
@@ -130,7 +170,7 @@ def main():
     if a.cmd=='submit':
         need('upload' not in r,'Already submitted or interrupted. Inspect status and the private input release before retrying.')
         r['upload']='started';save(d/'receipt.json',r)
-        r['upload']=gh('release','create',a.job,str(d/'inputs.zip'),'-R',repo,'--target','main','--prerelease','--title',a.job,'--notes','Private render inputs. Remove manually after verification.')
+        r['upload']=gh('release','create',a.job,str(d/'inputs.zip'),'-R',repo,'--target','main','--prerelease','--title',a.job,'--notes','Private render inputs. The client removes inputs.zip after a verified fetch.')
         save(d/'receipt.json',r)
         print(gh('workflow','run','render.yml','-R',repo,'--ref','main','-f','job='+a.job,'-f','digest='+r['sha256']))
         print('Submitted',a.job,'Keep the local receipt until fetch completes.')
@@ -139,11 +179,17 @@ def main():
     found=[x for x in runs if x['displayTitle']=='Render '+a.job]
     need(len(found)==1,'Expected one matching run in the latest 100 runs')
     task=found[0];print(task)
-    if a.cmd=='fetch':
+    if a.cmd in ('fetch','cleanup'):
         need(task['conclusion']=='success','Job has not succeeded')
         run=str(task['databaseId'])
-        with tempfile.TemporaryDirectory(dir=d) as t:
-            out=P(t)/'result'
-            gh('run','download',run,'-R',repo,'-n','results-'+a.job,'-D',str(out))
-            install(out,j,run)
+        dest=jobs/j['story']/(a.job+'-'+run)
+        if a.cmd=='fetch' and not os.path.lexists(dest):
+            with tempfile.TemporaryDirectory(dir=d) as t:
+                out=P(t)/'result'
+                gh('run','download',run,'-R',repo,'-n','results-'+a.job,'-D',str(out))
+                install(out,j,run)
+        try:
+            cleanup(d,j,r,run)
+        except (Exception,SystemExit) as error:
+            raise SystemExit(f'Cleanup unconfirmed. Keep the local receipt and result. Retry python3 render_farm.py cleanup {a.job} after review. {error}')
 if __name__=='__main__':main()

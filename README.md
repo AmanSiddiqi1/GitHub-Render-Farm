@@ -8,7 +8,7 @@ Shared private on-demand rendering for trusted projects. Read [client setup](CLI
 2. Submit only on request. The CLI checks ownership and privacy, uploads inputs.zip as a private prerelease asset and requests one workflow run. The runner receives a read-only repository token for the download step. It verifies the package and member hashes before rendering. Use trusted inputs only. Keep credentials out of packages and self-contained players.
 3. Fetch after success. The client checks job identity, run ID, result names and checksums. A successful render is a draft. Check the image, audio, language, layout and timing before any promotion.
 
-A run can consume Actions minutes and artifact storage. Each job is limited to 60 minutes of runner time, 600 seconds of requested video and under 1.5 GB of inputs. Split longer jobs. A very complex canvas may time out sooner. Download results within seven days. Input releases persist independently until manually removed with authorization. Do not treat artifact storage as a backup.
+A run can consume Actions minutes and artifact storage. Each job is limited to 60 minutes of runner time, 600 seconds of requested video and under 1.5 GB of inputs. Split longer jobs. A very complex canvas may time out sooner. Download results within seven days. After a successful run, fetch verifies the installed draft and removes only the matching private inputs.zip asset. Release metadata and the tag remain. Failed or unfetched jobs retain their inputs. Keep the local package, receipt and draft until removal is confirmed. To retry cleanup after checking an error, run `python3 render_farm.py cleanup JOB` with the job ID. Do not treat artifact storage as a backup.
 
 ## Local tests
 
