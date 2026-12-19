@@ -1,0 +1,72 @@
+name: Blender frame ranges
+run-name: Blender ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      size:
+        type: string
+        required: true
+      parts:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' && github.repository == 'AmanSiddiqi1/GitHub-Render-Farm' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          JOB: ${{ inputs.job }}
+          DIGEST: ${{ inputs.digest }}
+          PARTS: ${{ inputs.parts }}
+          SIZE: ${{ inputs.size }}
+        run: |
+          set -eu
+          [[ "$JOB" =~ ^scene-[0-9a-f]{24}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SIZE" =~ ^(320x180|480x270|640x360|1280x720|1920x1080)$ ]]
+          [[ "$PARTS" =~ ^[1-9][0-9]?$ && "$PARTS" -le 64 ]]
+          python3 -c 'import json,os; print("matrix="+json.dumps(list(range(int(os.environ["PARTS"])))))' >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scene3d/install.sh
+      - name: Fetch only the selected package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ inputs.job }}
+        run: gh release download "$JOB" -R "$GITHUB_REPOSITORY" -p inputs.zip
+      - name: Validate and render
+        env:
+          DIGEST: ${{ inputs.digest }}
+          PART: ${{ matrix.part }}
+          SIZE: ${{ inputs.size }}
+          PARTS: ${{ inputs.parts }}
+        run: python3 -I -c 'import sys; sys.path.insert(0,"scene3d"); import runpy; runpy.run_path("scene3d/render.py", run_name="__main__")'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: frames-${{ inputs.job }}-${{ matrix.part }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
