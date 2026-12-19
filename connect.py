@@ -16,13 +16,17 @@ if git('remote','get-url','origin') not in ['https://github.com/AmanSiddiqi1/Git
     raise SystemExit('Wrong farm checkout')
 sources={root/'render_farm.py':(farm/'client/render_farm.py').read_bytes(),
          root/'CLOUD_RENDERING.md':(farm/'CLIENT_SETUP.md').read_bytes()}
-previous={'render_farm.py': '070ff5d2c08cc73dba0795b138abfae7fa4d7ec25824c99d717d151a61fa8191', 'CLOUD_RENDERING.md': '9168d120a7992df8cde4434cc81547ec1650c28668a7eda7b9b87cc97389dace'}
+def released(path):
+    # Every version this farm has committed. A project copy that matches one was never edited.
+    return {hashlib.sha256(subprocess.check_output(['git','show',c+':'+path],cwd=farm)).hexdigest()
+            for c in git('log','--diff-filter=AM','--format=%H','--',path).split()}
+previous={'render_farm.py':released('client/render_farm.py'),'CLOUD_RENDERING.md':released('CLIENT_SETUP.md')}
 for p,data in sources.items():
     if p.resolve()!=p:
         raise SystemExit('Linked destination '+str(p))
     if p.exists() and p.read_bytes()!=data:
         template=farm.parent/'Project-Standards/optional/Cloud-Rendering.md'
-        if hashlib.sha256(p.read_bytes()).hexdigest()==previous.get(p.name):continue
+        if hashlib.sha256(p.read_bytes()).hexdigest() in previous[p.name]:continue
         if p.name!='CLOUD_RENDERING.md' or not template.exists() or p.read_bytes()!=template.read_bytes():
             raise SystemExit('Review existing '+str(p))
 for p,data in sources.items():

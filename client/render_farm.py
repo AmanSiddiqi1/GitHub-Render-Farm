@@ -5,7 +5,8 @@ root=P.cwd().resolve()
 farm_repo='AmanSiddiqi1/GitHub-Render-Farm'
 config=json.loads((root/'PROJECT_SETTINGS.json').read_text())
 repo=farm_repo
-farm=root.parent/'GitHub-Render-Farm'
+# Beside the project, or one folder higher for projects kept in a group folder
+farm=next((p/'GitHub-Render-Farm' for p in (root.parent,root.parent.parent) if (p/'GitHub-Render-Farm/worker.py').is_file()),root.parent/'GitHub-Render-Farm')
 tmp=root/"untracked/Don't Backup/Processing/Farm"
 jobs=root/'untracked/Save/Media/Render Jobs'
 def need(test,msg):
@@ -201,7 +202,7 @@ def main():
             need(json.loads(z.read('job.json'))==j and set(z.namelist())==set(j['files'])|{'job.json'},'Package mismatch')
     if a.cmd=='local':
         worker=farm/'worker.py'
-        need(worker.is_file(),'Keep the farm checkout beside the project for local rendering')
+        need(worker.is_file(),'Keep the farm checkout beside the project or one folder higher for local rendering')
         with tempfile.TemporaryDirectory(dir=d) as t:
             loc=P(t);os.link(d/'inputs.zip',loc/'inputs.zip')
             env=os.environ.copy()
