@@ -1,0 +1,13 @@
+.DS_Store
+._*
+node_modules/
+__pycache__/
+*.pyc
+untracked/
+work/
+results/
+*.zip
+*.mp4
+*.wav
+*.mp3
+.env*

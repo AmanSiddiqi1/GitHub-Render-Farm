@@ -1,0 +1,1 @@
+Use trusted project inputs only. Read README.md and CLIENT_SETUP.md. Keep rendering on explicit request, repository visibility private and workflow access read-only. Never promote a successful job automatically. Do not commit inputs or results. Run test_worker.py after renderer changes.

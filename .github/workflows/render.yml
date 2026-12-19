@@ -1,0 +1,61 @@
+name: GitHub Render Farm
+run-name: Render ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Private input tag or smoke
+        required: true
+        default: smoke
+        type: string
+      digest:
+        description: SHA256 from client (empty for smoke)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  render:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      JOB: ${{ inputs.job }}
+      DIGEST: ${{ inputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch only the selected private inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ "$JOB" = smoke ]; then
+            python3 worker.py smoke
+          else
+            [[ "$JOB" =~ ^render-[0-9a-f]{24}$ ]]
+            [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+            gh release download "$JOB" -R "$GITHUB_REPOSITORY" -p inputs.zip
+            python3 worker.py unpack "$JOB" "$DIGEST"
+          fi
+      - name: Prepare renderer
+        run: |
+          set -eu
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          if test -f work/player.html; then
+            npm ci --ignore-scripts --no-audit --no-fund
+            node node_modules/playwright-core/cli.js install chromium
+          fi
+      - name: Render and check
+        run: python3 worker.py render
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: results-${{ inputs.job }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
