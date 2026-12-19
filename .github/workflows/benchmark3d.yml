@@ -1,0 +1,39 @@
+name: Synthetic Blender comparison
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.repository == 'AmanSiddiqi1/GitHub-Render-Farm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {variant: small, first: 0, last: 6}
+          - {variant: small, first: 6, last: 11}
+          - {variant: medium, first: 0, last: 2}
+          - {variant: heavy, first: 0, last: 2}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scene3d/install.sh
+      - name: Benchmark generated geometry
+        env:
+          CASE: ${{ matrix.variant }}
+          FIRST: ${{ matrix.first }}
+          LAST: ${{ matrix.last }}
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\):'
+          blender --factory-startup -b -t 4 --disable-autoexec --python-exit-code 1 --python scene3d/synthetic.py -- "$CASE" "$FIRST" "$LAST" "$PWD/output"
+          cd output
+          sha256sum *.png metrics.json > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: synthetic-${{ matrix.variant }}-${{ matrix.first }}
+          path: output/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
