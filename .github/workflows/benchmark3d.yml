@@ -19,6 +19,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Saved copy of the Blender download, checksum verified again by install.sh
+        continue-on-error: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/blender-download
+          key: blender-4.3.2-linux-x64-4da1c956673c
       - run: bash scene3d/install.sh
       - name: Benchmark generated geometry
         env:
