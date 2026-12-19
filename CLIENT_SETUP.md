@@ -1,5 +1,7 @@
 # Connect a project
 
+For Blender packages, see the [3D client and synthetic tests](https://github.com/AmanSiddiqi1/GitHub-Render-Farm/blob/main/scene3d/README.md). The separate 3D client runs from the Farm checkout.
+
 Use Project-Standards with --cloud --origin AmanSiddiqi1/REPO. Keep the project repository private. Run `python3 ../GitHub-Render-Farm/connect.py .` from the project root, review and commit render_farm.py and CLOUD_RENDERING.md. No caller workflow is required. Ordinary pushes never render.
 
 ## Public visibility

@@ -1,5 +1,7 @@
 # GitHub Render Farm
 
+For Blender packages, see the [3D client and synthetic tests](scene3d/README.md). The separate 3D client runs from the Farm checkout.
+
 Owner-operated public renderer. [Connect a project](CLIENT_SETUP.md) to submit selected, publicly shareable inputs directly to this repository. Source repositories can stay private. No project checkout, project token or per-project workflow is needed. The owner dispatches on main with read-only workflow permissions. Normal pushes do not render.
 
 The client waits for the job, verifies the download and deletes the matching release asset and result artifact. Public copies can be made before cleanup. Logs, release entries and tags remain. Failed and interrupted jobs may leave public inputs. Inspect releases and resume or remove abandoned uploads promptly. Unfetched artifacts expire after one day.
