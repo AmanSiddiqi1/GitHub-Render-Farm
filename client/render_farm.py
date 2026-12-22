@@ -185,7 +185,7 @@ def main():
     for k in ['video','image','audio']:a.add_argument('--'+k)
     a.add_argument('--seconds',type=float,default=5)
     a.add_argument('--start',type=float,default=0)
-    a.add_argument('--fps',type=int,choices=[12,24,30],default=24)
+    a.add_argument('--fps',type=int,choices=[12,24,30,60],default=24)
     a.add_argument('--quality',choices=['draft','high'],default='draft')
     a.add_argument('--orientation',choices=['vertical','landscape'],default='vertical')
     a.add_argument('--outputs',choices=['video','still','audio'],nargs='+',default=['video','still'])

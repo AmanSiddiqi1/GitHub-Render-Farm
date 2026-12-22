@@ -10,6 +10,8 @@ The client dispatches directly to AmanSiddiqi1/GitHub-Render-Farm. Anyone may co
 
 ## Prepare locally
 
+Video jobs accept 12, 24 (default), 30 or 60 fps. Use `--fps 60` with an updated client and worker. Existing projects can keep their current clients and rates. Higher frame rates increase rendering time.
+
 Run these from the project root. Use only trusted assets and authorized production inputs. Select one example. Use project IDs from the current manifests.
 
     python3 render_farm.py prepare Demo --pattern --seconds 1 --outputs video still audio

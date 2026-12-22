@@ -14,7 +14,7 @@ def require(test,reason):
 def save(p,v):p.write_text(json.dumps(v,indent=2,ensure_ascii=False)+'\n')
 def validate(j):
     require(j['mode'] in ['pattern','canvas','image','video','waveform'],'Unknown recipe')
-    require(0<j['seconds']<=600 and 0<=j['start']<=14400 and j['fps'] in [12,24,30],'Invalid timing')
+    require(0<j['seconds']<=600 and 0<=j['start']<=14400 and j['fps'] in [12,24,30,60],'Invalid timing')
     require(j['quality'] in ['draft','high'] and j['orientation'] in ['vertical','landscape'],'Invalid format')
     require(j['outputs'] and set(j['outputs'])<=set(['video','still','audio']),'Invalid outputs')
     require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,90}',j['story']),'Invalid story ID')
